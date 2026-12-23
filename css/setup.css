@@ -7,7 +7,7 @@
 .who{flex:1;min-width:0;overflow-wrap:anywhere;min-height:62px;padding-left:16px;font-size:21px;line-height:1.12}.who small{margin-top:2px}.ic{width:46px;height:56px;display:grid;place-items:center;flex:none;color:var(--ink2)}
 .off im-fig{filter:grayscale(1);opacity:.45}.off .who{color:var(--ink2)}.crew li.off{transform:translateX(38px)}.off .pk{background:var(--s2)}.crew li.dragging{position:relative;z-index:2;transform:scale(1.02) rotate(-1deg);background:var(--s2)}
 [data-drag]{touch-action:none;cursor:grab}
-.edit{flex:1;display:flex;flex-wrap:wrap;gap:4px;padding:6px 8px}.edit input{background:var(--bg);min-height:50px}.edit button{min-height:48px;padding:0 10px;font-weight:700}.edit div{flex-basis:100%;display:flex;justify-content:space-between}.edit button:disabled{color:var(--disInk)}.edit input,.own input,.own textarea{border-radius:10px}
+.edit{flex:1;display:flex;flex-wrap:wrap;gap:4px;padding:6px 8px}.edit input{background:var(--bg);min-height:50px}.edit button{min-width:44px;min-height:48px;padding:0 10px;font-weight:700}.edit div{flex-basis:100%;display:flex;justify-content:space-between}.edit button:disabled{color:var(--disInk)}.edit input,.own input,.own textarea{border-radius:10px}
 .own{display:flex;flex-direction:column;gap:14px;margin:12px 0}.own label{font-weight:700}.own input,.own textarea{display:block;width:100%;margin-top:6px;padding:12px 16px;resize:vertical}
 
 .opts,.filters,.num div{display:flex;gap:6px}.opts button,.filters button,.num button{flex:1;min-width:0;min-height:50px;padding:0 6px;text-align:center;font-weight:700;background:var(--s2);color:var(--ink);border-radius:9px}

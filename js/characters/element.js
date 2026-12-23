@@ -19,7 +19,7 @@ class Figure extends HTMLElement {
     if (turn !== this.#turn) return;
     // Pânza din depozit intră direct în pagină; se copiază numai dacă e deja afișată în altă parte.
     const own = got.map(c => { if (!c || !c.isConnected || c.getRootNode() === this.shadowRoot) return c; const n = canvas(c.width, c.height); n.getContext('2d').drawImage(c, 0, 0); this.#copies.add(n); return n; });
-    this.#clear(own); own.forEach((c, i) => { if (!c) return; c.className = i ? 'h' : ''; c.setAttribute('part', i ? 'h' : 'b'); if (c.parentNode !== this.shadowRoot) this.shadowRoot.append(c); });
+    this.#clear(own); own.forEach((c, i) => { if (!c) return; c.className = i ? 'h' : ''; c.setAttribute('part', i ? 'h' : 'b'); if (c.parentNode !== this.shadowRoot) this.shadowRoot.insertBefore(c, i ? null : this.shadowRoot.querySelector('.h')); }); // pălăria rămâne în pagină (altfel și-ar pierde mișcarea), deci corpul nou intră sub ea
     this.dataset.ok = '1';
   }
   #clear(keep) { this.shadowRoot?.querySelectorAll('canvas').forEach(c => { if (keep.includes(c)) return; c.remove(); if (this.#copies.delete(c)) free(c); }); }
