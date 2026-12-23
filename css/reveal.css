@@ -1,0 +1,26 @@
+/* Dezvăluirea C. Același aspect pentru orice rol: nimic de aici nu depinde de el. */
+.s-reveal{overflow:hidden}.me{font-size:24px;line-height:1.2;text-align:center;flex:none}.msg{text-align:center;font-weight:600;min-height:26px;margin-top:6px;color:var(--ink2);flex:none}
+.pad{position:relative;height:min(14dvh,108px);min-height:72px;margin:6px 0;overflow:hidden;flex:none;text-align:center;background:var(--s2);color:var(--ink);border-radius:18px;box-shadow:inset 0 -8px 0 rgba(0,0,0,.25);transition:transform .1s;touch-action:none;-webkit-touch-callout:none}.pad i{position:absolute;inset:0;background:var(--sec);opacity:.4;transform-origin:0 50%;transform:scaleX(var(--p,0))}.pad span{position:relative;font-size:23px}
+[data-state=visible] .pad,[data-state=holding] .pad{transform:scale(.975,.95)}.pad.nudge{animation:nud .28s}@keyframes nud{40%{transform:scale(1.02,.88)}}
+.two{display:flex;align-items:center;justify-content:space-between;min-height:68px;flex:none}.two .go{width:auto;min-width:180px;margin-left:auto}
+/* Scena: containerul dă unitățile cqw/cqh. În așteptare figurina e mai mare; când apare cartea se trage înapoi, ca să-i facă loc. */
+.rv{position:relative;flex:1;min-height:190px;container-type:size;--t:.17s;--e:cubic-bezier(.2,.8,.2,1);perspective:1100px}
+.rv .fg{position:absolute;left:50%;--w:min(80cqw,43cqh);width:var(--w);margin-left:calc(var(--w)/-2);bottom:-1cqh;transform-origin:50% 95%;transform:scale(1.22)}.rv ::part(h){transition:none}
+[data-state=visible] .rv .doarcorp{transform:none;animation:sus var(--t) var(--e)}@keyframes sus{from{transform:scale(1.22)}}
+.card{background:var(--card);color:var(--cardInk)}.fata{visibility:hidden;display:flex;flex-direction:column;justify-content:center}[data-state=visible] .fata{visibility:visible}
+/* Cartea iese de sub pălărie și se întoarce, iar pălăria rămâne agățată de ea */
+.scoate{position:absolute;left:50%;--w:min(98cqw,74cqh);width:var(--w);margin-left:calc(var(--w)/-2);bottom:25cqh;height:51cqh;visibility:hidden;transform-style:preserve-3d;transform-origin:50% 100%}
+.scoate .card{position:absolute;inset:0;border-radius:16px;overflow:hidden;backface-visibility:hidden;-webkit-backface-visibility:hidden}.scoate .fata{padding:7cqh 4.5% 6cqh;border:7px solid var(--s2)}.dos{border:7px solid var(--a3);transform:rotateY(180deg)}.dos svg{width:100%;height:100%;display:block;filter:brightness(.86)}
+[data-state=visible] .scoate{visibility:visible;animation:scoate var(--t) var(--e)}@keyframes scoate{from{transform:translateY(20%) scale(.35) rotateY(170deg)}}
+[data-state=visible] .rv .doarpalarie{transform-origin:50% calc(var(--br)*100%);transform:translate(26cqw,calc(var(--w)*1.3333*(1 - var(--br)) - 75cqh)) rotate(11deg) scale(.6);animation:sus var(--t) var(--e)}
+/* Textul secret: numai cuvântul și rândul mic, în casete cu dimensiuni fixe oricare ar fi rolul. Mărimea scade din reveal.js (fill) numai când textul nu încape.
+   transition:none e obligatoriu: la „mișcare redusă” orice schimbare e o tranziție de 1 ms, iar fill ar măsura mărimea veche. */
+[data-big]{flex:1 1 0;min-height:0;width:100%;display:grid;place-content:center;grid-template-columns:100%;text-align:center;font:400 min(12.2cqw,9.4cqh)/1.14 var(--display);letter-spacing:-.01em;text-wrap:balance;hyphens:none}[data-big],[data-big] *,[data-small]{transition:none!important}
+[data-small]{white-space:pre-line;overflow-wrap:anywhere;flex:none;display:grid;place-content:center;min-height:2.4em;padding:0 5%;text-align:center;font:600 max(16px,min(5.4cqw,4.6cqh))/1.2 var(--ui);color:var(--cardInk)}
+[data-big],[data-small],[data-status]{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+
+@media (max-width:350px){.two .go{min-width:140px}.pad span{font-size:19px}}
+@media (max-height:480px) and (orientation:landscape){
+ .s-reveal{display:grid;grid-template-columns:50vw minmax(0,1fr);grid-template-rows:auto 1fr auto auto;column-gap:16px;padding-top:8px;padding-bottom:max(8px,env(safe-area-inset-bottom))}.s-reveal .rv{grid-column:1;grid-row:1/5;height:calc(100dvh - 8px - max(8px,env(safe-area-inset-bottom)))}.s-reveal>:not(.rv){grid-column:2}.msg{align-self:end}.pad{height:76px}.two .go{min-width:120px}
+ .scoate .fata{padding-block:5cqh 3cqh} /* aici două rânduri trebuie să încapă la mărimea întreagă, altfel mărimea ar trăda rolul */
+}

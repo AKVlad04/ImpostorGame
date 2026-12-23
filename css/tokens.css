@@ -1,0 +1,27 @@
+/* Designul blocat în docs/M3_8 (paleta Mure). Singurul loc unde se scriu culori. */
+:root{
+  --bg:#1a1733;
+  --s1:#28244a;
+  --s2:#3e386c;
+  --pri:#ff7c66;
+  --on:#1a1733;
+  --sec:#6fd3b5;
+  --onSec:#1a1733;
+  --ink:#f3effc;
+  --ink2:#b9b2da;
+  --sel:#6fd3b5;
+  --onSel:#1a1733;
+  --dis:#302c57;
+  --disInk:#9791bd;
+  --a0:#ff7c66;
+  --a1:#6fd3b5;
+  --a2:#f5c451;
+  --a3:#c3a8ff;
+  --card:#332e5d;
+  --cardInk:#f9f6ff;
+  --pool:#443d7a;
+  --env:#1e1558;
+  --ui:"Familjen Grotesk",sans-serif;
+  --display:"Dela Gothic One",sans-serif;
+  --push:cubic-bezier(.2,1.15,.35,1);
+}
