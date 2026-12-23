@@ -2,7 +2,7 @@
 .add{display:flex;margin-bottom:10px;border-radius:10px;overflow:hidden;background:var(--s1);flex:none}.add input,.edit input,.own input,.own textarea{flex:1;min-width:0;min-height:54px;padding:0 16px;font-size:19px;background:var(--s1);color:var(--ink)}.add button{padding:0 18px;font-weight:700;min-height:54px;background:var(--s2)}
 .add:focus-within{outline:3px solid var(--sec);outline-offset:3px}.add input:focus-visible{outline:0}.add button:focus-visible{outline-offset:-5px} /* câmpul e tăiat de colțurile rotunde, deci conturul se pune pe tot formularul */
 /* Fâșii de carton, cu marginea tipărită */
-.crew{margin:0 -20px 12px}.crew li{display:flex;align-items:center;min-height:66px;background:var(--s1);margin-bottom:3px;padding-right:8px;transition:transform .26s var(--push)}
+.crew{margin:0 calc(-1*var(--g)) 12px}.crew li{display:flex;align-items:center;min-height:66px;background:var(--s1);margin-bottom:3px;padding-right:8px;transition:transform .26s var(--push)}
 .pk{flex:none;overflow:hidden;width:78px;height:66px;background:var(--k);position:relative}.pk im-fig{position:absolute;left:9px;width:60px;top:-6px}.pk:focus-visible,.who:focus-visible,.ic:focus-visible{outline-offset:-4px}.pk:focus-visible{outline-color:var(--bg)}
 .who{flex:1;min-width:0;overflow-wrap:anywhere;min-height:62px;padding-left:16px;font-size:21px;line-height:1.12}.who small{margin-top:2px}.ic{width:46px;height:56px;display:grid;place-items:center;flex:none;color:var(--ink2)}
 .off im-fig{filter:grayscale(1);opacity:.45}.off .who{color:var(--ink2)}.crew li.off{transform:translateX(38px)}.off .pk{background:var(--s2)}.crew li.dragging{position:relative;z-index:2;transform:scale(1.02) rotate(-1deg);background:var(--s2)}

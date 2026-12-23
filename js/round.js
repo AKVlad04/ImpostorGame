@@ -3,7 +3,9 @@
 // Runda o face motorul (engine/), prin engine.deal(state), și are forma:
 //   id, mode 'clasic'|'diferit'|'unul', announced (modul a fost ales de joc), chaos (câți sunt se află la vot), know (impostorii se cunosc), help, kind 'normal'|'toti'|'nimeni', split (indicii contradictorii), calls ['toti', 'nimeni'] (ce se mai poate spune la vot), retry (are a doua acuzație), k (câți nume se acuză; într-o surpriză, nu câți impostori sunt),
 //   imps [id], order [id], starter id, word ('' la „Toți”), cat (nu la „Cuvânt diferit”), pair (id-ul perechii), hints { idImpostor: text } sau null, ended (categoria s-a terminat), other (al doilea cuvânt), target (id, la „Unul dintre noi”)
-// Restul câmpurilor le ține fluxul de aici: done, seen, turn, single, sel (lista încă neconfirmată de la acuzație; null = nu suntem acolo), accused [id], called ('toti' sau 'nimeni', dacă asta a spus masa), first [id] (prima acuzație, greșită, când urmează a doua), outcome, timerEnd.
+// Restul câmpurilor le ține fluxul de aici: done, seen, turn, single, sel (lista încă neconfirmată de la acuzație; null = nu suntem acolo), accused [id], called ('toti' sau 'nimeni', dacă asta a spus masa), first [id] (prima acuzație, greșită, când urmează a doua), outcome, timerEnd. La votul secret: secret, named (după verdict se vede cine pe cine a votat), vote (vote.js), iar după final tally (numai totalurile).
+import { decided, isVote } from './vote.js';
+
 export const begin = dealt => ({ ...dealt, done: [], seen: {}, turn: dealt.order[0], single: null, sel: null, accused: null, called: null, outcome: null, timerEnd: 0 });
 
 // Ce vede un jucător: mereu un rând mare și unul mic, indiferent de rol; la „Impostorii se cunosc”, ei au în cel mic și numele celorlalți. name(id) dă numele.
@@ -27,11 +29,11 @@ export function isRound(r, ids) {
   const all = l => Array.isArray(l) && l.length === r.k && l.every(id => r.imps.includes(id)), text = x => typeof x === 'string' && x.length > 0, some = l => Array.isArray(l) && new Set(l).size === l.length && l.every(id => r.order.includes(id)), picked = l => l == null || some(l) && l.length <= r.k || Array.isArray(l) && l.length === 1 && !!r.calls?.includes(l[0]); // rundele de dinainte n-au sel, calls, first
   const again = () => r.retry === true && some(r.first) && r.first.length === r.k && !all(r.first) && (r.sel == null || found(r).every(id => r.sel.includes(id)) && r.sel.every(id => found(r).includes(id) || !r.first.includes(id)));
   return !!r && typeof r === 'object' && text(r.id) && ['clasic', 'diferit', 'unul'].includes(r.mode) && ['normal', 'toti', 'nimeni'].includes(r.kind) && Array.isArray(r.order) && r.order.length >= 3 && r.order.every(id => ids.includes(id)) && some(r.order) && some(r.imps) && some(r.done) && Number.isInteger(r.k) && r.k > 0 && r.imps.length === { normal: r.k, toti: r.order.length, nimeni: 0 }[r.kind] && (r.calls === undefined || Array.isArray(r.calls) && r.calls.every(x => GROUP.includes(x)))
-    && r.order.includes(r.turn) && r.order.includes(r.starter) && (r.single === null || r.order.includes(r.single)) && picked(r.sel) && (r.first == null || r.kind === 'normal' && again()) && (r.accused === null || some(r.accused) && all(r.accused)) && !!r.seen && typeof r.seen === 'object' && Object.values(r.seen).every(Number.isFinite) && Number.isFinite(r.timerEnd) && r.outcome === null
+    && r.order.includes(r.turn) && r.order.includes(r.starter) && (r.single === null || r.order.includes(r.single)) && picked(r.sel) && (r.first == null || r.kind === 'normal' && again()) && (r.accused === null || some(r.accused) && all(r.accused)) && !!r.seen && typeof r.seen === 'object' && Object.values(r.seen).every(Number.isFinite) && Number.isFinite(r.timerEnd) && r.outcome === null && (r.vote == null || r.secret === true && !waiting(r).length && isVote(r))
     && (text(r.word) || r.kind === 'toti') && (r.mode !== 'diferit' || text(r.other) && r.other !== r.word) && (r.mode !== 'unul' || r.kind === 'toti' || r.order.includes(r.target) && !r.imps.includes(r.target)) && (r.mode !== 'clasic' || text(r.cat) && text(r.help) && (r.help !== 'indiciu' || r.hints === null || !!r.hints && r.imps.every(id => text(r.hints[id]))));
 }
 // De unde se continuă: mereu un ecran fără secret, la același jucător.
-export const resumeAt = r => r.accused ? 'guess' : r.single || waiting(r).length ? 'handoff' : r.sel ? 'accuse' : 'discuss';
+export const resumeAt = r => r.accused ? 'guess' : r.single || waiting(r).length ? 'handoff' : r.vote && !r.first ? decided(r) ? 'tally' : 'vote' : r.sel ? 'accuse' : 'discuss';
 
 export const waiting = r => r.order.filter(id => !r.done.includes(id));
 // „Am văzut”: întoarce runda și ecranul următor.

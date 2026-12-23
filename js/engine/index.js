@@ -29,7 +29,7 @@ export function createEngine({ content, pairs = [], u32, now = Date.now }) {
     const group = can.filter(x => x !== 'indicii'); return can.includes('indicii') && rnd.int(5) === 0 ? 'indicii' : group.length ? rnd.pick(group) : 'normal';
   }
   return {
-    soon, points, pairCount,
+    soon, points, pairCount, draw: rnd.draw, // draw: tragerea la sorți de la votul secret
     // Întoarce runda și ce s-a schimbat în istoric (history, recent sau pairs; last; starters; targets; lastMode; calm), de scris împreună, sau null dacă nu e niciun cuvânt de ales.
     deal(state) {
       const s = state.settings, off = soon.find(x => x === s.mode || s[x]); if (off) throw Error('Mod sau opțiune indisponibilă: ' + off);

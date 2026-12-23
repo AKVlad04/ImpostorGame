@@ -12,11 +12,14 @@ import { look } from './screens/look.js';
 import { players } from './screens/players.js';
 import { reveal, startHold } from './screens/reveal.js';
 import { accuse, discuss, guess, handoff, pick, quit, results, scores, startClock } from './screens/round.js';
+import { ballot, tally, vote, votes } from './screens/vote.js';
+import { club, profile } from './screens/stats.js';
+import { ROUND_TTL } from './storage.js';
 import { categories, custom, help, modes, settings, wipe } from './screens/setup.js';
 import { createStore, initialState } from './state.js';
 
-const SCREENS = { home, players, look, modes, categories, custom, settings, wipe, help, handoff, pick, reveal, discuss, accuse, guess, results, scores, quit };
-const DEPTH = { home: 0, players: 1, modes: 1, categories: 1, settings: 1, help: 1, custom: 2, look: 2, wipe: 14, handoff: 5, pick: 6, reveal: 7, discuss: 8, accuse: 9, guess: 10, results: 11, scores: 12, quit: 13 }; // sensul tranziției
+const SCREENS = { home, players, club, profile, look, modes, categories, custom, settings, wipe, help, handoff, pick, reveal, discuss, vote, ballot, tally, accuse, guess, results, votes, scores, quit };
+const DEPTH = { home: 0, players: 1, club: 2, profile: 3, modes: 1, categories: 1, settings: 1, help: 1, custom: 2, look: 2, wipe: 14, handoff: 5, pick: 6, reveal: 7, discuss: 8, vote: 8.2, ballot: 8.4, tally: 8.6, accuse: 9, guess: 10, results: 11, votes: 12, scores: 12, quit: 13 }; // sensul tranziției
 const SLIDE = 340, DOUBLE_TAP = 220; // ms
 
 // engine = motorul de joc (engine/index.js): { deal(state) → { round, history… } sau null, points(runda) → { id: puncte }, soon = ce nu are încă }.
@@ -24,7 +27,8 @@ const SLIDE = 340, DOUBLE_TAP = 220; // ms
 export async function createApp(app, { state = initialState(), engine, storage = null, pwa = null } = {}) {
   warm(); const phone = matchMedia('(prefers-reduced-motion: reduce)').matches, own = s => ({ ...s, settings: { ...s.settings, reduced: s.settings.reduced ?? phone } }); // mișcarea redusă a telefonului, până se alege altceva din setări
   const kept = storage?.load(phone, state.players) || {}, blocked = s => s === 'nou' || s === 'refuzat';
-  state = own({ ...state, ...kept.data, ...kept.tonight, soon: engine.soon || [], pairCount: engine.pairCount || {}, saving: blocked(kept.status) ? kept.status : '' }); state = { ...state, ui: { ...state.ui, alert: kept.status || '' } };
+  state = own({ ...state, ...kept.data, ...kept.tonight, stats: kept.stats || state.stats, soon: engine.soon || [], pairCount: engine.pairCount || {}, saving: blocked(kept.status) ? kept.status : '' }); state = { ...state, ui: { ...state.ui, alert: kept.status || '' } };
+  state.nextSeat = Math.max(state.nextSeat, ...Object.keys(state.stats.players).map(id => +id.slice(1))); // un id cu statistici nu se mai dă altcuiva, nici dacă gașca nu s-a putut citi
   if (state.round) state = { ...state, screen: 'quit', ui: { ...state.ui, back: resumeAt(state.round), resumed: true } }; // întâi întrebarea, niciodată direct dezvăluirea
   storage?.start(state); // ce tocmai s-a citit nu se scrie la loc
   const store = createStore(state), root = document.documentElement, scrolls = {}, opener = {};
@@ -43,6 +47,7 @@ export async function createApp(app, { state = initialState(), engine, storage =
     if (old) scrolls[from] = old.scrollTop;
     const next = shown = build(s);
     if (old) {
+      if (from === 'ballot') old.remove(); // alegerile nu mai stau pe ecran nici cât o tranziție
       if (instant || s.settings.reduced) old.remove();
       else { old.classList.remove('enter'); old.classList.add('leave'); old.inert = true; next.classList.add('enter'); setTimeout(() => { old.remove(); next.classList.remove('enter'); }, SLIDE); }
     }
@@ -54,6 +59,10 @@ export async function createApp(app, { state = initialState(), engine, storage =
   function mount(s, el) {
     const r = s.round;
     if (s.screen === 'discuss') return startClock(el, r.timerEnd);
+    if (s.screen === 'ballot') { // la plecarea din joc, buletinul neconfirmat se golește și telefonul revine la predare
+      const off = new AbortController(), hide = () => { instant = true; store.go('vote'); instant = false; };
+      for (const [t, e] of [[window, 'blur'], [window, 'pagehide'], [document, 'visibilitychange']]) t.addEventListener(e, () => { if (e !== 'visibilitychange' || document.hidden) hide(); }, { signal: off.signal }); return () => off.abort();
+    }
     if (s.screen !== 'reveal') return () => {};
     const id = r.turn, next = waiting(r).find(x => x !== id), ch = next && store.get().players.find(p => p.id === next).character;
     if (ch) for (const kind of ['jos', 'hat']) draw(enc(ch), kind, 1).catch(() => {}); // figurina următorului se desenează din timp, ca predarea să nu apară goală
@@ -75,7 +84,7 @@ export async function createApp(app, { state = initialState(), engine, storage =
 
   // ---------- „înapoi” al telefonului ----------
   // O singură intrare în istoric cât nu suntem acasă; la „înapoi” urcăm un ecran și o punem la loc.
-  const BACK = { players: 'go:home', look: 'edCancel', modes: 'go:home', categories: 'go:home', custom: 'cancelCat', settings: 'go:home', wipe: 'unask', help: 'go:home', handoff: 'quit', reveal: 'quit', discuss: 'quit', guess: 'quit', accuse: 'go:discuss', results: 'go:home', quit: 'stay', pick: s => 'go:' + (s.ui.pickFor === 'forgot' ? 'discuss' : 'handoff'), scores: s => 'go:' + (s.round ? 'results' : 'home') };
+  const BACK = { players: 'go:home', club: 'go:players', profile: s => 'go:' + s.ui.from, look: 'edCancel', modes: 'go:home', categories: 'go:home', custom: 'cancelCat', settings: 'go:home', wipe: 'unask', help: 'go:home', handoff: 'quit', reveal: 'quit', discuss: 'quit', vote: 'quit', ballot: 'unbooth', tally: 'quit', votes: 'go:results', guess: 'quit', accuse: 'go:discuss', results: 'go:home', quit: 'stay', pick: s => 'go:' + (s.ui.pickFor === 'forgot' ? 'discuss' : 'handoff'), scores: s => 'go:' + (s.round ? 'results' : 'home') };
   const guard = s => { if (s.screen !== 'home' && !guarded) { history.pushState({ impostor: 1 }, ''); guarded = true; } };
   addEventListener('popstate', e => {
     if (!guarded) return; guarded = false; const s = store.get(), b = BACK[s.screen];
@@ -106,6 +115,7 @@ export async function createApp(app, { state = initialState(), engine, storage =
   });
   startDrag({ up: id => actions.up(id), down: id => actions.down(id) });
   document.addEventListener('pointerdown', e => { root.style.setProperty('--ex', (e.clientX / innerWidth * 2 - 1).toFixed(2)); root.style.setProperty('--ey', Math.min(1, e.clientY / innerHeight * 2).toFixed(2)); }, { passive: true }); // ochii din siglă privesc spre ultimul loc atins
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) actions.expire(ROUND_TTL); });
   addEventListener('resize', () => shown && fit(shown));
 
   const fonts = Promise.all(['40px "Dela Gothic One"', '500 18px "Familjen Grotesk"'].map(f => document.fonts.load(f, 'Ești ăț'))).catch(() => {});

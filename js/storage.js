@@ -1,17 +1,20 @@
 // Salvarea pe telefon. Două înregistrări în localStorage, fără DOM; formatul e descris în documentația M4.4.2A, SAVE_MIGRATION.
 //   <prefix>.date        gașca, setările, categoriile grupului, istoricul cuvintelor: id-uri pentru cele ale jocului, poziția în listă pentru cele ale grupului. Niciodată roluri, textul cuvântului rundei sau scoruri.
 //   <prefix>.seara       scorul serii și runda în curs, cu termen. Într-o singură scriere, ca punctele să nu se adune de două ori.
+//   <prefix>.statistici numai contoarele permanente ale jucătorilor (stats.js). Se scrie prima: după o închidere între scrieri, id-ul rundei oprește dublarea.
 //   <prefix>.date.copie  ultima salvare care nu s-a putut citi întreagă
 import { CALM, DEFAULT_CATEGORIES, HELPS, MAX_NAME, MAX_PLAYERS, MAX_RATE, MODES, OFTEN, TIMERS } from './config.js';
 import { dec, enc, fix } from './characters/catalog.js';
 import { clean } from './players.js';
 import { wordKey } from './history.js';
 import { isRound } from './round.js';
+import { STATS_VERSION, cleanStats, emptyStats } from './stats.js';
 import { categoryIds } from './rules.js';
 
 export const VERSION = 5, TONIGHT = 2;
-const HOUR = 36e5, ROUND_TTL = 2 * HOUR, SCORE_TTL = 12 * HOUR; // runda: de la ultima schimbare; scorul: de la ultima rundă terminată
-const FLAGS = ['chaos', 'surprises', 'know', 'retry', 'score', 'tap', 'm16', 'm18'];
+export const ROUND_TTL = 2 * 36e5;
+const HOUR = 36e5, SCORE_TTL = 12 * HOUR; // runda: de la ultima schimbare; scorul: de la ultima rundă terminată
+const FLAGS = ['chaos', 'surprises', 'know', 'retry', 'secret', 'named', 'score', 'tap', 'm16', 'm18'];
 // De la versiunea n la n + 1. Versiunea 1 (contractul din M4.1) nu avea nextSeat, custom, history și restul setărilor; citirea le completează.
 // Versiunea 2 avea „Rotație blândă”, acum eliminată, și lăsa pornite două opțiuni care nu făceau nimic; citirea ignoră prima, iar celelalte pornesc oprite.
 const UPGRADE = { 1: d => ({ ...d, v: 2 }), 2: d => ({ ...d, v: 3, ...(isObject(d.settings) ? { settings: { ...d.settings, chaos: false, surprises: false } } : {}) }), 3: to4, 4: d => ({ ...d, v: 5 }) }; // 5: istoricul perechilor; lipsa lui înseamnă că nu s-a jucat niciuna
@@ -69,6 +72,13 @@ export function parse(text) {
 // Punctele care mai contează acum. scoredAt = ora ultimei runde terminate.
 export const freshScores = ({ scores, scoredAt }, now) => Math.abs(now - scoredAt) < SCORE_TTL ? scores : {};
 
+function readStats(text) {
+  if (text === null) return { stats: emptyStats() };
+  if (version(text) > STATS_VERSION) return { stats: emptyStats(), newer: true };
+  try { const d = JSON.parse(text); if (isObject(d?.players)) return { stats: cleanStats(d) }; } catch { /* mai jos */ }
+  return { stats: emptyStats(), broken: true };
+}
+
 const EMPTY = { scores: {}, scoredAt: 0, starters: [], targets: [], lastMode: '', calm: CALM, lastScored: '', round: null };
 // Scorul, cine a început și runda din seara asta. Forma rundei s-a schimbat la versiunea 2: dintr-o seară mai veche rămâne scorul. Runda se întoarce numai dacă e întreagă, neterminată, nepunctată, recentă și jucătorii ei mai există.
 export function parseTonight(text, players, now) {
@@ -81,32 +91,34 @@ export function parseTonight(text, players, now) {
 
 // open = () => localStorage: chiar și numele lui poate arunca o eroare când telefonul refuză. status: '' = salvat, 'plin' = nu a încăput, 'refuzat', 'nou'.
 export function createStorage(open, prefix = 'impostor') {
-  const DATE = prefix + '.date', COPY = DATE + '.copie', TONIGHT_KEY = prefix + '.seara';
-  let phone = false, locked = '', rescue = null, kept = [], evening = null, old = false;
+  const DATE = prefix + '.date', COPY = DATE + '.copie', TONIGHT_KEY = prefix + '.seara', STATS = prefix + '.statistici';
+  let phone = false, locked = '', rescue = null, kept = [], evening = null, old = false, keptStats = null, brokenStats = null;
   const parts = s => [s.players, s.nextSeat, s.nextCat, s.settings, s.custom, s.history, s.recent, s.pairs, s.last], changed = s => parts(s).some((x, i) => x !== kept[i]);
   const tonight = ({ scores, scoredAt, starters, targets, lastMode, calm, lastScored, round }) => round && !round.outcome || Object.keys(scores).length || starters.length ? JSON.stringify({ scores, scoredAt, starters, targets, lastMode, calm, lastScored, round: round && !round.outcome ? round : null }) : '';
-  const newer = (date, night) => version(date) > VERSION || version(night) > TONIGHT;
+  const newer = (date, night, stats) => version(date) > VERSION || version(night) > TONIGHT || version(stats) > STATS_VERSION;
   return {
     // Numai citește. Întoarce { data, tonight, status }; data lipsește la prima pornire.
     load(reducedPhone = false, players = [], now = Date.now()) { // players = gașca de pornire, dacă nu e nimic salvat
-      phone = reducedPhone; let text, night; try { const b = open(); text = b.getItem(DATE); night = b.getItem(TONIGHT_KEY); } catch { locked = 'refuzat'; return { status: locked }; } // fără citire nu se scrie nimic: ar putea fi ceva salvat acolo
-      let { data, status } = text === null ? { data: null, status: '' } : parse(text); if (status === 'nou' || newer(text, night)) locked = status = 'nou'; else if (status) rescue = text; old = !!data && version(text) < VERSION;
-      evening = night === null ? null : night.replace(/^\{"v":\d+,"at":\d+,/, '{'); return { data, status, tonight: night === null ? null : parseTonight(night, data ? data.players : players, now) };
+      phone = reducedPhone; let text, night, counters; try { const b = open(); text = b.getItem(DATE); night = b.getItem(TONIGHT_KEY); counters = b.getItem(STATS); } catch { locked = 'refuzat'; return { status: locked }; } // fără citire nu se scrie nimic: ar putea fi ceva salvat acolo
+      let { data, status } = text === null ? { data: null, status: '' } : parse(text); const read = readStats(counters); brokenStats = read.broken ? counters : null;
+      if (status === 'nou' || newer(text, night, counters)) locked = status = 'nou'; else if (status) rescue = text; old = !!data && version(text) < VERSION;
+      evening = night === null ? null : night.replace(/^\{"v":\d+,"at":\d+,/, '{'); return { data, status, stats: read.stats, tonight: night === null ? null : parseTonight(night, data ? data.players : players, now) };
     },
     // Starea de la care se numără schimbările: ce s-a citit nu se scrie la loc.
-    start(state) { kept = old ? [] : parts(state); }, // un format vechi se aduce la zi imediat: până la versiunea 3 conținea ultimul cuvânt
+    start(state) { kept = old ? [] : parts(state); keptStats = state.stats; }, // un format vechi se aduce la zi imediat: până la versiunea 3 conținea ultimul cuvânt
     // Se cheamă după orice schimbare; scrie numai dacă s-a schimbat ceva de salvat. Un setItem fie scrie tot, fie lasă ce era.
     save(state, now = Date.now()) {
       if (locked) return locked;
       try {
-        const b = open(), t = tonight(state), date = changed(state), night = t !== (evening ?? ''); if (!date && !night) return '';
-        if (newer(b.getItem(DATE), b.getItem(TONIGHT_KEY))) return locked = 'nou'; // între timp a scris o versiune mai nouă, din altă filă
+        const b = open(), t = tonight(state), date = changed(state), night = t !== (evening ?? ''), counters = state.stats !== keptStats && !!(state.stats.last || Object.keys(state.stats.players).length); if (!date && !night && !counters) return '';
+        if (newer(b.getItem(DATE), b.getItem(TONIGHT_KEY), b.getItem(STATS))) return locked = 'nou'; // între timp a scris o versiune mai nouă, din altă filă
+        if (counters) { if (brokenStats !== null) { try { b.setItem(STATS + '.copie', brokenStats); } catch { /* copia e un bonus */ } brokenStats = null; } b.setItem(STATS, JSON.stringify(state.stats)); keptStats = state.stats; } // shortcut: două file deschise își pot suprascrie contoarele, ca și gașca
         if (date) { if (rescue !== null) { try { b.setItem(COPY, rescue); } catch { /* copia e un bonus */ } rescue = null; } b.setItem(DATE, serialize(state, phone)); kept = parts(state); }
         if (night) { if (t) b.setItem(TONIGHT_KEY, `{"v":${TONIGHT},"at":${now},${t.slice(1)}`); else b.removeItem(TONIGHT_KEY); evening = t || null; }
         return '';
       } catch (e) { return e?.name === 'SecurityError' || e instanceof TypeError ? 'refuzat' : 'plin'; }
     },
     // Șterge numai cheile jocului. next = starea goală care urmează și care nu trebuie scrisă.
-    clear(next) { try { const b = open(); for (const k of [DATE, COPY, TONIGHT_KEY]) b.removeItem(k); } catch { return false; } locked = ''; rescue = evening = null; kept = parts(next); return true; },
+    clear(next) { try { const b = open(); for (const k of [DATE, COPY, TONIGHT_KEY, STATS, STATS + '.copie']) b.removeItem(k); } catch { return false; } locked = ''; rescue = evening = brokenStats = null; kept = parts(next); keptStats = next.stats; return true; },
   };
 }

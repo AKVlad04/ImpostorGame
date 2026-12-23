@@ -3,8 +3,10 @@ import { enc, fix, random } from './characters/catalog.js';
 import { change, checkName, clean, isFull, missing, move, newPlayer, present } from './players.js';
 import { chosenCategories, impostorCount, usesCategories, visibleCategories } from './rules.js';
 import { accuse, begin, found, giveTo, isGroup, isSpecial } from './round.js';
+import { decided, openVote, places, summary, vote } from './vote.js';
 import { onlyWords, wordKey } from './history.js';
 import { freshScores } from './storage.js';
+import { emptyStats, record } from './stats.js';
 import { CATEGORIES, MAX_CATEGORY, MAX_PLAYERS, MAX_RATE, MODES } from './config.js';
 
 export function createActions(store, { engine, pwa, query, center, wipe }) {
@@ -18,7 +20,19 @@ export function createActions(store, { engine, pwa, query, center, wipe }) {
   function finish(round) {
     const s = S(), now = Date.now(), add = s.settings.score && round.id !== s.lastScored ? engine.points(round) : {}, scores = { ...freshScores(s, now) };
     for (const [id, n] of Object.entries(add)) scores[id] = (scores[id] || 0) + n;
-    store.go('results', { round: { ...round, won: add }, scores, scoredAt: now, lastScored: round.id, ...(isSpecial(round) ? {} : { calm: Math.max(0, s.calm - 1) }) }); // numai rundele normale duse la capăt scad pauza
+    const said = round.vote && { tally: summary(round), ...(round.named ? {} : { vote: null }) }; // fără „cine pe cine”, după verdict rămân numai totalurile
+    store.go('results', { round: { ...round, ...said, won: add }, scores, scoredAt: now, lastScored: round.id, ui: { ...s.ui, who: false }, stats: record(s.stats, round), ...(isSpecial(round) ? {} : { calm: Math.max(0, s.calm - 1) }) }); // numai rundele normale duse la capăt scad pauza
+  }
+  // La un singur loc alegerea se mută; la mai multe se adună, iar cine e ales iese numai atins din nou. Întoarce [lista, mesaj].
+  function toggled(sel, id, k) {
+    const alone = k === 1 || !player(id) || !player(sel[0]), full = !alone && sel.length === k && !sel.includes(id); // ce nu e jucător („Toți”, „Nimeni”, „Mă abțin”) stă singur
+    return [sel.includes(id) ? sel.filter(x => x !== id) : alone ? [id] : full ? sel : [...sel, id], full ? `Ați ales deja ${k}. Scoateți întâi pe cineva.` : ''];
+  }
+  function settle(l) { const [round, to] = accuse(S().round, l); to === 'results' ? finish(round) : store.go(to, { round }); if (to === 'accuse') query('header')?.scrollIntoView(); }
+  // Scoate jucătorul cu tot cu contoarele; „Adu înapoi” le pune la loc.
+  function drop(id) {
+    const s = S(), at = s.players.findIndex(p => p.id === id), without = t => { const { [id]: _, ...players } = t.players; return t.players[id] ? { ...t, players } : t; };
+    store.set({ players: s.players.filter(p => p.id !== id), stats: without(s.stats), ui: { ...s.ui, note: '', editing: null, removed: { player: s.players[at], at, stats: s.stats.players[id] } } }); query('[data-do=undo]')?.focus({ preventScroll: true });
   }
   const A = {
     go(to) { const { screen, round } = S(), at = x => screen === x || to === x; store.go(to, to === 'home' ? { round: null } : round && at('accuse') ? { round: { ...round, sel: to === 'accuse' ? found(round) : null } } : {}); }, // lista de la acuzație trăiește în rundă, ca să se poată relua
@@ -29,7 +43,7 @@ export function createActions(store, { engine, pwa, query, center, wipe }) {
       if (s.soon.includes(s.settings.mode)) return store.go('modes', {}, { note: `„${MODES[s.settings.mode].name}” nu e gata încă. Alegeți Clasic.` }); // niciodată alt mod pe ascuns
       const none = usesCategories(s.settings.mode) && !chosenCategories(s).length, d = none && s.settings.mode !== 'surprinde' ? null : engine.deal(s); // „Surprinde-ne” poate alege și un mod fără categorii
       if (!d) return none ? store.go('categories', {}, { note: 'Alege cel puțin o categorie.' }) : store.go('categories', {}, { note: s.settings.mode === 'diferit' ? '' : 'Categoriile alese nu au cuvinte. Alegeți alta.' }); // la „Cuvânt diferit”, ecranul spune singur de ce
-      const { round, ...rest } = d; store.go('handoff', { ...rest, round: begin(round) }); // runda și istoricul, într-o singură schimbare de stare
+      const { round, ...rest } = d; store.go('handoff', { ...rest, round: { ...begin(round), ...(s.settings.secret ? { secret: true, named: s.settings.named } : {}) } }); // felul votului se hotărăște aici și nu se mai schimbă; runda și istoricul, într-o singură schimbare de stare
     },
 
     // Setări
@@ -40,6 +54,7 @@ export function createActions(store, { engine, pwa, query, center, wipe }) {
     often: often => store.settings({ often }),
     rate(v) { const rate = Math.min(MAX_RATE, Math.max(1, Math.round(v))); if (rate !== S().settings.rate) store.settings({ rate }); },
     timer: n => store.settings({ timer: Number(n) }),
+    ballot: how => store.settings({ secret: how === 'secret' }),
     impostors: n => store.settings({ impostors: Number(n), chaos: false }),
     cat(id) { const l = S().settings.categories; store.ui({ note: '' }); store.settings({ categories: l.includes(id) ? l.filter(x => x !== id) : [...l, id] }); },
     allCats() { const v = visibleCategories(S()).map(c => c.id), l = S().settings.categories; store.ui({ note: '' }); store.settings({ categories: v.every(id => l.includes(id)) ? [] : v }); },
@@ -63,8 +78,12 @@ export function createActions(store, { engine, pwa, query, center, wipe }) {
     // Gașca
     present(id) { store.set({ players: change(S().players, id, { present: !player(id).present }), ui: { ...S().ui, note: '' } }); },
     edit(id) { store.ui({ editing: id, note: '' }); const i = query('[data-edit]'); i?.focus(); i?.select(); },
-    remove(id) { const s = S(), at = s.players.findIndex(p => p.id === id); store.set({ players: s.players.filter(p => p.id !== id), ui: { ...s.ui, note: '', editing: null, removed: { player: s.players[at], at } } }); query('[data-do=undo]')?.focus({ preventScroll: true }); },
-    undo() { const s = S(), r = s.ui.removed; if (!r) return; store.set({ players: s.players.toSpliced(r.at, 0, r.player), ui: { ...s.ui, removed: null } }); },
+    // Cine are statistici se scoate numai după o întrebare.
+    remove(id) { if (S().stats.players[id]) return store.go('wipe', {}, { ask: { what: 'jucator', from: 'players', id } }); drop(id); },
+    removeSure() { const { id } = S().ui.ask; store.go('players'); drop(id); },
+    profile: id => store.go('profile', {}, { pid: id, from: S().screen }),
+    resetStats: () => store.go('club', { stats: { ...emptyStats(), last: S().stats.last } }),
+    undo() { const s = S(), r = s.ui.removed; if (!r) return; const back = (t, c) => c ? { ...t, players: { ...t.players, [r.player.id]: c } } : t; store.set({ players: s.players.toSpliced(r.at, 0, r.player), stats: back(s.stats, r.stats), ui: { ...s.ui, removed: null } }); },
     up: id => store.set({ players: move(S().players, id, -1) }),
     down: id => store.set({ players: move(S().players, id, 1) }),
 
@@ -89,18 +108,28 @@ export function createActions(store, { engine, pwa, query, center, wipe }) {
     forgot: () => store.go('pick', {}, { pickFor: 'forgot' }),
     turn: id => store.go('handoff', { round: giveTo(S().round, id, S().ui.pickFor) }),
     discuss: round => store.go('discuss', { round: { ...round, timerEnd: round.timerEnd || (S().settings.timer && Date.now() + S().settings.timer * 60000) } }),
-    // La un singur impostor alegerea se mută; la mai mulți se adună, iar cine e ales iese numai atins din nou.
     sel(id) {
-      const { round } = S(), { k } = round, sel = round.sel || []; if (round.first?.includes(id)) return; // la a doua acuzație, cei deja spuși nu se mai mișcă
-      const alone = k === 1 || isGroup(id) || isGroup(sel[0]), full = !alone && sel.length === k && !sel.includes(id);
-      store.set({ round: { ...round, sel: sel.includes(id) ? sel.filter(x => x !== id) : alone ? [id] : full ? sel : [...sel, id] }, ui: { ...S().ui, note: full ? `Ați ales deja ${k}. Scoateți întâi pe cineva.` : '' } });
+      const { round } = S(); if (round.first?.includes(id)) return; // la a doua acuzație, cei deja spuși nu se mai mișcă
+      const [sel, note] = toggled(round.sel || [], id, round.k); store.set({ round: { ...round, sel }, ui: { ...S().ui, note } });
     },
     // O atingere întârziată, de pe un ecran plecat, nu mai face nimic: runda se termină o singură dată.
-    accuse() { const s = S(), l = s.round?.sel || []; if (s.screen !== 'accuse' || !isGroup(l[0]) && l.length !== s.round.k) return; const [round, to] = accuse(s.round, l); to === 'results' ? finish(round) : store.go(to, { round }); if (to === 'accuse') query('header')?.scrollIntoView(); },
+    accuse() { const s = S(), l = s.round?.sel || []; if (s.screen !== 'accuse' || !isGroup(l[0]) && l.length !== s.round.k) return; settle(l); },
     skip() { if (S().screen === 'accuse') finish(accuse(S().round, [])[0]); },
+    // Votul secret: predare → buletin → predare… → ce a ieșit. Din buletin nu pleacă nimic înainte de „Votează”.
+    vote() { const { round } = S(); store.go('vote', { round: round.vote ? round : openVote(round) }); },
+    booth: () => store.go('ballot'),
+    unbooth: () => store.go('vote'),
+    mark(id) { const { ui, round } = S(), [picks, note] = toggled(ui.picks, id, places(round)); store.ui({ picks, note: note && `Ai ales deja ${places(round)}. Scoate întâi pe cineva.` }); },
+    cast() {
+      const { screen, ui: { picks }, round: r } = S(), none = picks[0] === 'abtin'; if (screen !== 'ballot' || !none && !isGroup(picks[0]) && picks.length !== places(r)) return;
+      const round = vote(r, none ? [] : picks, engine.draw); store.go(decided(round) ? 'tally' : 'vote', { round });
+    },
+    verdict() { const { screen, round } = S(); if (screen === 'tally' && round.vote.ids) settle(round.vote.ids); },
+    // Un rezultat lăsat deschis peste noapte: voturile pleacă după același termen ca runda.
+    expire(ttl) { const { round, scoredAt, screen } = S(); if (!round?.outcome || !round.tally || Date.now() - scoredAt < ttl) return; if (screen === 'votes') store.go('results'); store.set({ round: { ...round, vote: null, tally: null } }); },
     guess(outcome) { if (S().screen === 'guess') finish({ ...S().round, outcome }); },
     quit: () => store.go('quit', {}, { back: S().screen, resumed: false }),
-    stay() { const b = S().ui.back; store.go(b === 'reveal' ? 'handoff' : b); },
+    stay() { const b = S().ui.back; store.go({ reveal: 'handoff', ballot: 'vote' }[b] || b); },
     leave: () => store.go('home', { round: null }),
     wipe, // șterge datele jocului de pe telefon
     resetScore: () => store.go(S().ui.ask.from, { scores: {}, scoredAt: 0 }),

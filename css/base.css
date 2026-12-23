@@ -41,7 +41,7 @@ im-fig[s=zbor]{translate:-8%}
 .leave{pointer-events:none}
 .enter{animation:push .34s var(--push) both}.leave{animation:shove .3s ease-in both}@keyframes push{from{transform:translateX(100%)}}@keyframes shove{to{transform:translateX(-45%)}}
 [data-dir=back] .enter{animation-name:pushb}[data-dir=back] .leave{animation-name:shoveb;z-index:2}@keyframes pushb{from{transform:translateX(-45%)}}@keyframes shoveb{to{transform:translateX(100%)}}
-.s-handoff.enter,.s-results.enter{animation-name:deal}@keyframes deal{from{transform:translateY(100%) rotate(3deg)}}#app[data-from=handoff] .s-handoff.leave,#app[data-from=reveal] .s-reveal.leave,#app[data-from=results] .leave,#app[data-from=guess] .leave{animation:stay .3s both}@keyframes stay{to{transform:scale(.96)}}
+.s-handoff.enter,.s-vote.enter,.s-results.enter{animation-name:deal}@keyframes deal{from{transform:translateY(100%) rotate(3deg)}}#app[data-from=handoff] .s-handoff.leave,#app[data-from=vote] .s-vote.leave,#app[data-from=reveal] .s-reveal.leave,#app[data-from=results] .leave,#app[data-from=guess] .leave{animation:stay .3s both}@keyframes stay{to{transform:scale(.96)}}
 /* Mișcare redusă: din telefon sau din setări */
 .reduced [data-state=visible] *{animation:none!important}.reduced im-fig{--ft:1ms}
 .reduced *,.reduced *::before,.reduced *::after{animation-duration:1ms!important;animation-delay:0s!important;transition-duration:1ms!important;transition-delay:0s!important;scroll-behavior:auto!important}

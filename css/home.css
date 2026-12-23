@@ -1,6 +1,6 @@
 /* Ecranul de start, identic cu docs/M3_8 */
 .s-home{padding:0 20px max(6px,env(safe-area-inset-bottom))}
-.logo{margin:0 -20px;padding-top:env(safe-area-inset-top);flex:none;font-size:inherit}.logo .wm{width:min(92%,44dvh);margin:14px auto 4px}
+.logo{margin:0 calc(-1*var(--g));padding-top:env(safe-area-inset-top);flex:none;font-size:inherit}.logo .wm{width:min(92%,44dvh);margin:14px auto 4px}
 .crowd{display:grid;grid-template-columns:repeat(4,1fr);gap:12px 8px;margin:auto -8px 0;flex:none}.crowd.putini{grid-template-columns:repeat(3,1fr)}
 .om{display:block;min-width:0;text-align:center}.om b{display:block;font-size:17px;line-height:1.25;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rest em{display:grid;place-items:center;aspect-ratio:1/1.12;border-radius:10px;border:3px dashed var(--s2);font:400 26px/1.35 var(--display)}
@@ -20,7 +20,7 @@
 @media (max-width:350px) and (max-height:600px){.lipsa{font-size:16px;line-height:1.25}.liber em{aspect-ratio:1/.86}}
 @media (max-height:480px) and (orientation:landscape){
  .s-home:has(.lipsa) .logo,.s-home:has(.note:not(:empty)) .logo{grid-row:1/6!important}.lipsa{margin-top:8px;font-size:16px;line-height:1.25}.liber em{aspect-ratio:1/.7}
- .s-home{display:grid;grid-template-columns:42vw 1fr;column-gap:18px;align-content:start;padding-right:max(16px,env(safe-area-inset-right))}.logo{margin:0 0 0 -20px;grid-row:1/5;height:100dvh;display:grid;align-items:center;position:sticky;top:0}
+ .s-home{display:grid;grid-template-columns:42vw 1fr;column-gap:18px;align-content:start;padding-right:max(16px,env(safe-area-inset-right))}.logo{margin:0 0 0 calc(-1*var(--g));grid-row:1/5;height:100dvh;display:grid;align-items:center;position:sticky;top:0}
  .crowd{margin:8px 0 0;gap:4px}.pod{aspect-ratio:1/.7}.pod im-fig{width:57%}.om b{font-size:15px}
  .hand{margin:0 0 -20px;padding-top:6px}.hand button{min-height:80px;padding:6px 10px 24px}.hand b{font-size:15px}.hand .n{font-size:26px}.hand small:last-child:not(:first-child){display:none}.go.start{min-height:54px;font-size:22px}
 }
