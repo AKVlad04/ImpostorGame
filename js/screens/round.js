@@ -2,6 +2,7 @@
 import { MODES } from '../config.js';
 import { esc } from '../dom.js';
 import { found, isGroup, list, verdict, waiting } from '../round.js';
+import { twistOf } from '../twists.js';
 import { byId, chip, figure, go, link, nameOf, piece, quitButton, seats, sign, team } from '../view.js';
 
 export function handoff(state) {
@@ -15,16 +16,23 @@ export function pick(state) {
   return `<header><h2>${forgot ? 'Cine a uitat?' : 'Cine are telefonul?'}</h2></header>${seats(state, ids, id => `data-do="turn:${id}"`)}<div class="foot">${go('Înapoi', 'go:' + (forgot ? 'discuss' : 'handoff'))}${forgot ? '' : link(state.round.mode === 'unul' ? 'Schimbă runda' : 'Schimbă runda, cuvânt nou', 'start')}</div>`;
 }
 
-export function discuss(state) {
-  const r = state.round, name = nameOf(state), k = r.order.indexOf(r.starter), line = r.order.slice(k + 1).concat(r.order.slice(0, k));
-  return `<div class="sus">${quitButton}</div><div class="bubble"><p>Începe</p><h2 data-fit="80,28">${name(r.starter)}</h2><p class="how">Câte un indiciu fiecare. ${r.chaos ? 'Câți impostori sunt, aflați la vot.' : r.secret ? r.k > 1 ? `Apoi fiecare votează ${r.k} suspecți.` : 'Apoi votați în secret.' : r.k > 1 ? `Apoi alegeți împreună ${r.k} suspecți.` : 'Apoi, la 3, 2, 1, arătați cu degetul!'}</p></div><div class="vorb">${chip(byId(state, r.starter), 'jos', 'mare', '')}${state.settings.timer ? '<p class="clock" data-timer role="timer"></p>' : ''}</div><ol class="line" tabindex="0" aria-label="Ordinea indiciilor">${line.map(id => `<li>${figure(byId(state, id).character, 'jos', '', 'mic')}<b>${name(id)}</b></li>`).join('')}</ol><div class="end">${r.secret && !r.first ? go('Trecem la vot', 'vote') : go(r.chaos ? 'Trecem la vot' : 'Am votat', 'go:accuse')}${link(r.mode === 'unul' ? 'Am uitat cine e' : 'Am uitat cuvântul', 'forgot')}</div>`;
+// Cartea care schimbă regula unui singur tur. Aceeași pentru toată masa; nu spune nimic despre roluri.
+export function twist(state) {
+  const r = state.round, t = twistOf(r);
+  return `<div class="sus">${quitButton}</div><div class="rast"><div class="rc"><p>Răsturnare de situație</p>${sign(r.twist.after ? 4 : 2)}<h2>${t.title}</h2><p class="rg">${t.text}</p></div></div><div class="to"><p>${r.twist.after ? 'Încă un tur, cu regula asta. Apoi discutați liber.' : `Primul tur se joacă așa. Începe ${nameOf(state)(r.starter)}.`}</p></div><div class="end">${go('Să începem', 'turned')}</div>`;
 }
-// Cronometrul scrie direct în pagină; întoarce oprirea.
-export function startClock(el, end) {
+
+export function discuss(state) {
+  const r = state.round, name = nameOf(state), k = r.order.indexOf(r.starter), line = r.order.slice(k + 1).concat(r.order.slice(0, k)), teams = r.mode === 'tabere', rule = r.twist?.seen && twistOf(r);
+  const then = teams ? 'Apoi fiecare își alege în secret echipa.' : r.chaos ? 'Câți impostori sunt, aflați la vot.' : r.secret ? r.k > 1 ? `Apoi fiecare votează ${r.k} suspecți.` : 'Apoi votați în secret.' : r.k > 1 ? `Apoi alegeți împreună ${r.k} suspecți.` : 'Apoi, la 3, 2, 1, arătați cu degetul!';
+  return `<div class="sus">${quitButton}</div><div class="bubble"><p>Începe</p><h2 data-fit="80,28">${name(r.starter)}</h2><p class="how">${rule ? `<b>${rule.title}.</b> ${rule.text}` : `${r.tour === false ? 'Acum discutați liber.' : 'Câte un indiciu fiecare.'} ${then}`}</p></div><div class="vorb">${chip(byId(state, r.starter), 'jos', 'mare', '')}${state.settings.timer ? '<p class="clock" data-timer role="timer"></p>' : ''}</div><ol class="line" tabindex="0" aria-label="Ordinea indiciilor">${line.map(id => `<li>${figure(byId(state, id).character, 'jos', '', 'mic')}<b>${name(id)}</b></li>`).join('')}</ol><div class="end">${r.tour ? go('Am terminat turul', 'tour') : r.secret && !r.first ? go(teams ? 'Alegem echipele' : 'Trecem la vot', 'vote') : go(r.chaos ? 'Trecem la vot' : 'Am votat', 'go:accuse')}${link(r.mode === 'unul' ? 'Am uitat cine e' : 'Am uitat cuvântul', 'forgot')}</div>`;
+}
+// Cronometrul scrie direct în pagină; întoarce oprirea. onEnd se cheamă numai când timpul expiră sub ochii mesei, nu și la o revenire târzie.
+export function startClock(el, end, onEnd) {
   const t = el.querySelector('[data-timer]'); if (!t || !end) return () => {};
   // Timpul se socotește din ora de final, deci merge și în fundal. La revenire se arată imediat; după expirare nu se mai atinge nimic.
   const doc = el.ownerDocument, stop = () => { clearInterval(id); doc.removeEventListener('visibilitychange', tick); };
-  const tick = () => { const l = Math.max(0, Math.ceil((end - Date.now()) / 1000)); t.textContent = l ? Math.floor(l / 60) + ':' + String(l % 60).padStart(2, '0') : 'Timpul a trecut'; t.classList.toggle('over', !l); if (!l) stop(); };
+  const tick = () => { const l = Math.max(0, Math.ceil((end - Date.now()) / 1000)); t.textContent = l ? Math.floor(l / 60) + ':' + String(l % 60).padStart(2, '0') : 'Timpul a trecut'; t.classList.toggle('over', !l); if (!l) { stop(); if (Date.now() - end < 2000 && !doc.hidden) onEnd?.(); } };
   const id = setInterval(tick, 500); doc.addEventListener('visibilitychange', tick); tick(); return stop;
 }
 

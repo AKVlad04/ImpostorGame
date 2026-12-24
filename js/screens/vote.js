@@ -11,7 +11,7 @@ const spots = n => n === 1 ? 'un loc' : n + ' locuri';
 export function vote(state) {
   const r = state.round, id = voter(r), name = nameOf(state)(id), n = cast(r) + 1, of = r.order.length, news = r.vote.again ? 'Revot' : r.chaos && n === 1 ? howMany(r) : '';
   return `<div class="sus">${quitButton}<ol class="track" aria-label="${n} din ${of}">${r.order.map((_, k) => `<li class="${k < n ? 'done' : ''}"></li>`).join('')}</ol></div><div class="afis">${chip(byId(state, id), 'jos', 'mare', '')}</div>
-  <div class="to">${news ? `<p class="anunt">${news}</p>` : ''}<p>Votează</p><h2 data-fit="88,32">${name}</h2>${r.named ? '<p class="fara">După verdict se poate vedea cine pe cine a votat.</p>' : ''}</div>${go(`Sunt ${name}`, 'booth')}<div class="under"><p>${n} din ${of}</p></div>`;
+  <div class="to">${news ? `<p class="anunt">${news}</p>` : ''}<p>${r.mode === 'tabere' ? 'Își alege echipa' : 'Votează'}</p><h2 data-fit="88,32">${name}</h2>${r.named ? `<p class="fara">După verdict se poate vedea cine pe cine a ${r.mode === 'tabere' ? 'ales' : 'votat'}.</p>` : ''}</div>${go(`Sunt ${name}`, 'booth')}<div class="under"><p>${n} din ${of}</p></div>`;
 }
 
 export function ballot({ round: r, ui, players }) {

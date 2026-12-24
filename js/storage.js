@@ -3,7 +3,7 @@
 //   <prefix>.seara       scorul serii și runda în curs, cu termen. Într-o singură scriere, ca punctele să nu se adune de două ori.
 //   <prefix>.statistici numai contoarele permanente ale jucătorilor (stats.js). Se scrie prima: după o închidere între scrieri, id-ul rundei oprește dublarea.
 //   <prefix>.date.copie  ultima salvare care nu s-a putut citi întreagă
-import { CALM, DEFAULT_CATEGORIES, HELPS, MAX_NAME, MAX_PLAYERS, MAX_RATE, MODES, OFTEN, TIMERS } from './config.js';
+import { CALM, DEFAULT_CATEGORIES, HELPS, MAX_NAME, MAX_PLAYERS, MAX_RATE, MODES, OFTEN, TIMERS, TWIST_RATES } from './config.js';
 import { dec, enc, fix } from './characters/catalog.js';
 import { clean } from './players.js';
 import { wordKey } from './history.js';
@@ -11,13 +11,13 @@ import { isRound } from './round.js';
 import { STATS_VERSION, cleanStats, emptyStats } from './stats.js';
 import { categoryIds } from './rules.js';
 
-export const VERSION = 5, TONIGHT = 2;
+export const VERSION = 6, TONIGHT = 2;
 export const ROUND_TTL = 2 * 36e5;
 const HOUR = 36e5, SCORE_TTL = 12 * HOUR; // runda: de la ultima schimbare; scorul: de la ultima rundă terminată
-const FLAGS = ['chaos', 'surprises', 'know', 'retry', 'secret', 'named', 'score', 'tap', 'm16', 'm18'];
+const FLAGS = ['chaos', 'surprises', 'twists', 'know', 'retry', 'secret', 'named', 'score', 'tap', 'm18'];
 // De la versiunea n la n + 1. Versiunea 1 (contractul din M4.1) nu avea nextSeat, custom, history și restul setărilor; citirea le completează.
 // Versiunea 2 avea „Rotație blândă”, acum eliminată, și lăsa pornite două opțiuni care nu făceau nimic; citirea ignoră prima, iar celelalte pornesc oprite.
-const UPGRADE = { 1: d => ({ ...d, v: 2 }), 2: d => ({ ...d, v: 3, ...(isObject(d.settings) ? { settings: { ...d.settings, chaos: false, surprises: false } } : {}) }), 3: to4, 4: d => ({ ...d, v: 5 }) }; // 5: istoricul perechilor; lipsa lui înseamnă că nu s-a jucat niciuna
+const UPGRADE = { 1: d => ({ ...d, v: 2 }), 2: d => ({ ...d, v: 3, ...(isObject(d.settings) ? { settings: { ...d.settings, chaos: false, surprises: false } } : {}) }), 3: to4, 4: d => ({ ...d, v: 5 }), 5: to6 }; // 5: istoricul perechilor; lipsa lui înseamnă că nu s-a jucat niciuna
 // Versiunea 3 ținea în clar ultimul cuvânt și avea jocurile de societate în „Jocuri video”: istoricul lor se mută, iar cine avea bifate jocurile video le păstrează pe amândouă.
 const GAMES = ['w0549', 'w0550', 'w0551', 'w0552', 'w0553', 'w0554', 'w0555', 'w0556'];
 function to4(d) {
@@ -25,16 +25,30 @@ function to4(d) {
   return { ...d, v: 4, last: d.last?.cat, ...(played.length ? { history: { ...h, gaming: played.filter(k => !GAMES.includes(k)), societate: played.filter(k => GAMES.includes(k)) } } : {}), ...(chosen.includes('gaming') ? { settings: { ...s, categories: [...chosen, 'societate'] } } : {}) };
 }
 
+// Versiunea 5 avea „Dragoste și întâlniri” (16+) și „Fără perdea” (18+), împărțite acum în opt categorii, toate 18+. Unde a ajuns fiecare cuvânt, după numărul din id: istoricul îl urmează.
+// Filtrul 18+ rămâne cum era: cine avea pornit numai 16+ nu vede nimic nou până nu-l pornește. Cine alesese „Fără perdea” le are bifate pe toate opt; „Dragoste”, numai cu 18+ pornit, pe cele mai apropiate; dacă nu mai rămâne nimic ales, revin cele implicite.
+const MOVED = {
+  pat: '844 852 853 867 1670 1671 1672 1675 1688 876 877 1693 1697 1698 1699 1710 1711 1712 1713 1714', sexshop: '872 873 874 1689 1690 1691 1712 1715 1716', inhibitii: '871 872 873 880 881 882 883 1689 1696 1697 1699 1700 1704 1705 1714 1717', pahare: '1680 869 1702 1705 1706 1707 1717 1718 1719 1720 1725 1727',
+  toxice: '834 835 836 840 841 842 843 845 846 847 848 849 850 851 855 858 860 863 865 866 867 868 1667 1668 1674 1676 1681 1682 1687 1688 1708 1709 1721 1722 1723 1724', rusine: '830 831 855 862 1677 1680 1682 1683 879 884 1692 1694',
+  tinder: '830 832 833 837 838 839 854 856 857 858 859 861 863 1665 1666 1667 1669 1673 1678 1679 1684 1685 1686 869 870 875 878 1695 1703 1726', limbaj: '864 1701',
+};
+function to6(d) {
+  const old = ['dragoste', 'perdea'], ids = Object.fromEntries(Object.entries(MOVED).map(([c, l]) => [c, l.split(' ').map(n => 'w' + n.padStart(4, '0'))])), s = isObject(d.settings) ? d.settings : {}, chosen = list(s.categories);
+  const move = log => { if (!isObject(log)) return log; const { dragoste, perdea, ...rest } = log, played = [...strings(dragoste), ...strings(perdea)]; for (const c in ids) { const l = played.filter(k => ids[c].includes(k)); if (l.length) rest[c] = l; } return rest; };
+  const last = old.includes(d.last) ? strings(d.history?.[d.last]).at(-1) : null, kept = chosen.filter(c => !old.includes(c)), add = chosen.includes('perdea') ? Object.keys(MOVED) : s.m18 === true && chosen.includes('dragoste') ? ['toxice', 'tinder'] : [];
+  return { ...d, v: 6, history: move(d.history), recent: move(d.recent), ...(old.includes(d.last) ? { last: Object.keys(ids).find(c => ids[c].includes(last)) ?? null } : {}), ...(chosen.some(c => old.includes(c)) ? { settings: { ...s, categories: kept.length || add.length ? [...kept, ...add] : undefined } } : {}) };
+}
+
 const isObject = x => !!x && typeof x === 'object' && !Array.isArray(x), list = x => Array.isArray(x) ? x : [], strings = x => list(x).filter(t => typeof t === 'string');
 const version = text => Number(/^\s*\{\s*"v"\s*:\s*(\d+)/.exec(text ?? '')?.[1] ?? 0); // fără să citească restul
 const flat = id => typeof id === 'string' && /^[\w-]{1,40}$/.test(id) && id !== '__proto__';
 
 // phone = telefonul cere mișcare redusă. reduced se scrie numai dacă jucătorii au ales altceva; altfel urmează telefonul.
-export const serialize = ({ players, nextSeat, nextCat, settings: s, custom, history, recent, pairs, last }, phone = false) => JSON.stringify({
+export const serialize = ({ players, nextSeat, nextCat, settings: s, custom, history, recent, pairs, twists, last }, phone = false) => JSON.stringify({
   v: VERSION, nextSeat, nextCat,
   players: players.map(p => ({ id: p.id, name: p.name, seat: p.seat, present: p.present, character: enc(p.character), ...(p.original ? { original: enc(p.original) } : {}) })),
-  settings: { mode: s.mode, help: s.help, categories: s.categories, impostors: s.impostors, timer: s.timer, often: s.often, rate: s.rate, ...Object.fromEntries(FLAGS.map(k => [k, s[k]])), ...(!!s.reduced === phone ? {} : { reduced: !!s.reduced }) },
-  custom: custom.map(c => ({ id: c.id, name: c.name, words: c.words })), history: places(history, custom), recent: places(recent, custom), pairs, last,
+  settings: { mode: s.mode, help: s.help, categories: s.categories, impostors: s.impostors, timer: s.timer, often: s.often, rate: s.rate, twistRate: s.twistRate, sound: s.sound, volume: s.volume, ...Object.fromEntries(FLAGS.map(k => [k, s[k]])), ...(!!s.reduced === phone ? {} : { reduced: !!s.reduced }) },
+  custom: custom.map(c => ({ id: c.id, name: c.name, words: c.words })), history: places(history, custom), recent: places(recent, custom), pairs, twists, last,
 });
 // Cuvintele grupului se scriu ca poziții în categoria lor: textul rămâne numai în definiția ei.
 const places = (log, custom) => Object.fromEntries(Object.entries(log).map(([id, l]) => { const keys = custom.find(c => c.id === id)?.words.map(wordKey); return [id, keys ? l.map(k => keys.indexOf(k)).filter(i => i >= 0) : l]; }));
@@ -62,11 +76,11 @@ export function parse(text) {
 
   const s = isObject(d.settings) ? d.settings : {}, chosen = strings(s.categories), known = categoryIds(custom), categories = [...new Set(chosen)].filter(id => known.includes(id));
   const settings = { mode: Object.hasOwn(MODES, s.mode) ? s.mode : 'clasic', help: Object.hasOwn(HELPS, s.help) ? s.help : 'categoria', categories: categories.length || (Array.isArray(s.categories) && !chosen.length) ? categories : [...DEFAULT_CATEGORIES], // nicio categorie rămasă după o actualizare: cele implicite
-    impostors: Number.isInteger(s.impostors) && s.impostors > 0 ? Math.min(5, s.impostors) : 0, timer: TIMERS.includes(s.timer) ? s.timer : 0, often: Object.hasOwn(OFTEN, s.often) ? s.often : 'normale', rate: Number.isInteger(s.rate) && s.rate > 0 && s.rate <= MAX_RATE ? s.rate : 15, ...Object.fromEntries(FLAGS.map(k => [k, s[k] === true])), reduced: typeof s.reduced === 'boolean' ? s.reduced : null };
+    impostors: Number.isInteger(s.impostors) && s.impostors > 0 ? Math.min(5, s.impostors) : 0, timer: TIMERS.includes(s.timer) ? s.timer : 0, often: Object.hasOwn(OFTEN, s.often) ? s.often : 'normale', rate: Number.isInteger(s.rate) && s.rate > 0 && s.rate <= MAX_RATE ? s.rate : 15, twistRate: Number.isInteger(s.twistRate) && s.twistRate >= TWIST_RATES[0] && s.twistRate <= TWIST_RATES[1] ? s.twistRate : 15, sound: s.sound !== false, volume: Number.isInteger(s.volume) && s.volume >= 0 && s.volume <= 100 ? s.volume : 40, ...Object.fromEntries(FLAGS.map(k => [k, s[k] === true])), reduced: typeof s.reduced === 'boolean' ? s.reduced : null };
   // Până la versiunea 3 cuvintele grupului erau scrise ca text; pozițiile se citesc din lista salvată, înainte de curățare.
   const read = log => Object.fromEntries(Object.entries(isObject(log) ? log : {}).filter(([id]) => flat(id) && (own.has(id) || !/^u\d+$/.test(id))).map(([id, l]) => { const words = own.has(id) ? list(d.custom).find(c => c?.id === id).words : []; return [id, strings(list(l).map(k => Number.isInteger(k) ? typeof words[k] === 'string' ? wordKey(words[k]) : null : k))]; }));
   const used = [...list(d.custom).map(c => c?.id), ...Object.keys(isObject(d.history) ? d.history : {}), ...chosen].map(id => /^u\d{1,9}$/.test(id) ? +id.slice(1) + 1 : 1), nextCat = Math.max(Number.isSafeInteger(d.nextCat) ? d.nextCat : 1, ...used);
-  return { data: { players, nextSeat, nextCat, settings, custom, history: read(d.history), recent: read(d.recent), pairs: { done: strings(d.pairs?.done), log: strings(d.pairs?.log) }, last: flat(d.last) ? d.last : null }, status: newer ? 'nou' : ok ? '' : 'reparat' };
+  return { data: { players, nextSeat, nextCat, settings, custom, history: read(d.history), recent: read(d.recent), pairs: { done: strings(d.pairs?.done), log: strings(d.pairs?.log) }, twists: { done: strings(d.twists?.done), rest: d.twists?.rest === true }, last: flat(d.last) ? d.last : null }, status: newer ? 'nou' : ok ? '' : 'reparat' };
 }
 
 // Punctele care mai contează acum. scoredAt = ora ultimei runde terminate.
@@ -93,7 +107,7 @@ export function parseTonight(text, players, now) {
 export function createStorage(open, prefix = 'impostor') {
   const DATE = prefix + '.date', COPY = DATE + '.copie', TONIGHT_KEY = prefix + '.seara', STATS = prefix + '.statistici';
   let phone = false, locked = '', rescue = null, kept = [], evening = null, old = false, keptStats = null, brokenStats = null;
-  const parts = s => [s.players, s.nextSeat, s.nextCat, s.settings, s.custom, s.history, s.recent, s.pairs, s.last], changed = s => parts(s).some((x, i) => x !== kept[i]);
+  const parts = s => [s.players, s.nextSeat, s.nextCat, s.settings, s.custom, s.history, s.recent, s.pairs, s.twists, s.last], changed = s => parts(s).some((x, i) => x !== kept[i]);
   const tonight = ({ scores, scoredAt, starters, targets, lastMode, calm, lastScored, round }) => round && !round.outcome || Object.keys(scores).length || starters.length ? JSON.stringify({ scores, scoredAt, starters, targets, lastMode, calm, lastScored, round: round && !round.outcome ? round : null }) : '';
   const newer = (date, night, stats) => version(date) > VERSION || version(night) > TONIGHT || version(stats) > STATS_VERSION;
   return {

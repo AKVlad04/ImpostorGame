@@ -21,8 +21,8 @@ export function fill(el, text) {
 }
 
 // Ținerea apăsată. secret() se cheamă abia când cartea se arată. Întoarce oprirea, care ascunde tot.
-// seen = ms văzuți până acum; onSeen(ms), onDone(), onBackground() anunță aplicația.
-export function startHold(sec, { tap, seen, secret, onSeen, onDone, onBackground }) {
+// seen = ms văzuți până acum; onShow(), onSeen(ms), onDone(), onBackground() anunță aplicația.
+export function startHold(sec, { tap, seen, secret, onShow, onSeen, onDone, onBackground }) {
   const $ = q => sec.querySelector(q), pad = $('[data-hold]'), big = $('[data-big]'), small = $('[data-small]'), msg = $('[data-status]'), ok = $('[data-confirm]'), no = $('[data-notme]');
   const ac = new AbortController(), on = (t, e, f, o) => t.addEventListener(e, f, { signal: ac.signal, ...o });
   let pid = null, arm = 0, frame = 0, auto = 0, raf = 0, visible = false, t0 = 0, used = false, okAt = 0;
@@ -39,7 +39,7 @@ export function startHold(sec, { tap, seen, secret, onSeen, onDone, onBackground
     const v = secret(); small.textContent = v.small; small.style.fontSize = small.style.padding = ''; fill(big, v.big);
     // Patru nume lungi pe un ecran mic: scad ele, nu cuvântul.
     const px = e => parseFloat(getComputedStyle(e).fontSize); if (v.small.includes('\n')) for (let n = px(small); n > 11 && px(big) < 22;) { small.style.fontSize = --n + 'px'; small.style.padding = 0; fill(big, v.big); }
-    put('visible');
+    put('visible'); onShow?.();
     if (tap) label('Ascunde cartea'); no.hidden = true; ok.disabled = true; msg.textContent = tap ? 'Atinge din nou ca să ascunzi.' : 'Ridică degetul ca să ascunzi.';
     cancelAnimationFrame(raf); progress(); if (tap) auto = setTimeout(hide, AUTO);
   }

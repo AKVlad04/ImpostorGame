@@ -16,6 +16,7 @@ function kids(a, b) {
 }
 function sync(o, n) {
   if (o.nodeType !== 1) { if (o.data !== n.data) o.data = n.data; return; }
+  if ('timer' in o.dataset) return; // cronometrul își scrie singur textul
   for (const t of [...o.attributes]) if (!n.hasAttribute(t.name) && t.name !== 'data-ok') o.removeAttribute(t.name); // data-ok e pus de <im-fig>
   for (const t of n.attributes) if (o.getAttribute(t.name) !== t.value) o.setAttribute(t.name, t.value);
   if (o.nodeName !== 'TEXTAREA') kids(o, n);

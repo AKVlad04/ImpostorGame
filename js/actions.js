@@ -1,27 +1,29 @@
 // Ce face fiecare buton (data-do="acțiune:argument") și fiecare formular (data-form). Schimbă numai starea; ecranele se redesenează singure.
 import { enc, fix, random } from './characters/catalog.js';
 import { change, checkName, clean, isFull, missing, move, newPlayer, present } from './players.js';
-import { chosenCategories, impostorCount, usesCategories, visibleCategories } from './rules.js';
+import { chosenCategories, usesCategories, usesPairs, visibleCategories } from './rules.js';
 import { accuse, begin, found, giveTo, isGroup, isSpecial } from './round.js';
+import { pickTeam, teamPicks } from './teams.js';
+import { twistDue } from './twists.js';
 import { decided, openVote, places, summary, vote } from './vote.js';
 import { onlyWords, wordKey } from './history.js';
 import { freshScores } from './storage.js';
 import { emptyStats, record } from './stats.js';
-import { CATEGORIES, MAX_CATEGORY, MAX_PLAYERS, MAX_RATE, MODES } from './config.js';
+import { CATEGORIES, MAX_CATEGORY, MAX_PLAYERS, MAX_RATE, MAX_WORD, MAX_WORDS, MODES, TWIST_RATES } from './config.js';
 
 export function createActions(store, { engine, pwa, query, center, wipe }) {
   const S = store.get, draft = patch => store.ui({ draft: { ...S().ui.draft, ...patch } });
   const player = id => S().players.find(p => p.id === id);
   // Figurina tresare când primește ceva nou.
-  function react(hat) {
+  function react(kind) {
     const f = query('.ed-fig'); if (!f || S().settings.reduced) return; f.getAnimations().forEach(a => a.cancel());
-    f.animate(hat ? [{ transform: 'translateY(-9%) scale(.97,1.04)' }, { transform: 'scale(1.05,.94)', offset: .55 }, { transform: 'none' }] : [{ transform: 'scale(1.05,.95)' }, { transform: 'scale(.98,1.02)', offset: .5 }, { transform: 'none' }], { duration: 320, easing: 'ease-out' });
+    f.animate(kind === 'acc' ? [{ transform: 'rotate(-2.5deg)' }, { transform: 'rotate(2deg)', offset: .4 }, { transform: 'rotate(-1deg)', offset: .7 }, { transform: 'none' }] : kind === 'hat' ? [{ transform: 'translateY(-9%) scale(.97,1.04)' }, { transform: 'scale(1.05,.94)', offset: .55 }, { transform: 'none' }] : [{ transform: 'scale(1.05,.95)' }, { transform: 'scale(.98,1.02)', offset: .5 }, { transform: 'none' }], { duration: 320, easing: 'ease-out' });
   }
   function finish(round) {
     const s = S(), now = Date.now(), add = s.settings.score && round.id !== s.lastScored ? engine.points(round) : {}, scores = { ...freshScores(s, now) };
     for (const [id, n] of Object.entries(add)) scores[id] = (scores[id] || 0) + n;
-    const said = round.vote && { tally: summary(round), ...(round.named ? {} : { vote: null }) }; // fără „cine pe cine”, după verdict rămân numai totalurile
-    store.go('results', { round: { ...round, ...said, won: add }, scores, scoredAt: now, lastScored: round.id, ui: { ...s.ui, who: false }, stats: record(s.stats, round), ...(isSpecial(round) ? {} : { calm: Math.max(0, s.calm - 1) }) }); // numai rundele normale duse la capăt scad pauza
+    const teams = round.mode === 'tabere', said = round.vote && { tally: teams ? round.named ? {} : null : summary(round), ...(round.named ? {} : { vote: null }) }; // fără „cine pe cine”, după verdict rămân numai totalurile
+    store.go('results', { round: { ...round, ...said, won: add }, scores, scoredAt: now, lastScored: round.id, ui: { ...s.ui, who: false }, stats: record(s.stats, round), ...(isSpecial(round) ? {} : { calm: Math.max(0, s.calm - 1) }), ...(round.twist || !s.twists.rest ? {} : { twists: { ...s.twists, rest: false } }) }); // numai rundele normale duse la capăt scad pauza
   }
   // La un singur loc alegerea se mută; la mai multe se adună, iar cine e ales iese numai atins din nou. Întoarce [lista, mesaj].
   function toggled(sel, id, k) {
@@ -42,8 +44,8 @@ export function createActions(store, { engine, pwa, query, center, wipe }) {
       if (few) return store.go('players', {}, { note: few });
       if (s.soon.includes(s.settings.mode)) return store.go('modes', {}, { note: `„${MODES[s.settings.mode].name}” nu e gata încă. Alegeți Clasic.` }); // niciodată alt mod pe ascuns
       const none = usesCategories(s.settings.mode) && !chosenCategories(s).length, d = none && s.settings.mode !== 'surprinde' ? null : engine.deal(s); // „Surprinde-ne” poate alege și un mod fără categorii
-      if (!d) return none ? store.go('categories', {}, { note: 'Alege cel puțin o categorie.' }) : store.go('categories', {}, { note: s.settings.mode === 'diferit' ? '' : 'Categoriile alese nu au cuvinte. Alegeți alta.' }); // la „Cuvânt diferit”, ecranul spune singur de ce
-      const { round, ...rest } = d; store.go('handoff', { ...rest, round: { ...begin(round), ...(s.settings.secret ? { secret: true, named: s.settings.named } : {}) } }); // felul votului se hotărăște aici și nu se mai schimbă; runda și istoricul, într-o singură schimbare de stare
+      if (!d) return none ? store.go('categories', {}, { note: 'Alege cel puțin o categorie.' }) : store.go('categories', {}, { note: usesPairs(s.settings.mode) ? '' : 'Categoriile alese nu au cuvinte. Alegeți alta.' }); // la modurile cu perechi, ecranul spune singur de ce
+      const { round, ...rest } = d; store.go('handoff', { ...rest, round: { ...begin(round), ...(s.settings.secret || round.mode === 'tabere' ? { secret: true, named: s.settings.named } : {}) } }); // felul votului se hotărăște aici și nu se mai schimbă; runda și istoricul, într-o singură schimbare de stare
     },
 
     // Setări
@@ -53,6 +55,8 @@ export function createActions(store, { engine, pwa, query, center, wipe }) {
     help: help => store.settings({ help }),
     often: often => store.settings({ often }),
     rate(v) { const rate = Math.min(MAX_RATE, Math.max(1, Math.round(v))); if (rate !== S().settings.rate) store.settings({ rate }); },
+    twistRate(v) { const [min, max, step] = TWIST_RATES, n = Math.min(max, Math.max(min, Math.round(v / step) * step)); if (n !== S().settings.twistRate) store.settings({ twistRate: n }); },
+    volume(v) { const n = Math.min(100, Math.max(0, Math.round(v))); if (n !== S().settings.volume) store.settings({ volume: n }); },
     timer: n => store.settings({ timer: Number(n) }),
     ballot: how => store.settings({ secret: how === 'secret' }),
     impostors: n => store.settings({ impostors: Number(n), chaos: false }),
@@ -91,9 +95,9 @@ export function createActions(store, { engine, pwa, query, center, wipe }) {
     look(id) { store.go('look', {}, { draft: { id, ch: player(id).character, tab: 'hat', note: '', up: false } }); },
     edTab(tab) { draft({ tab, note: '', up: tab === 'eyes' }); center(); },
     edUp: () => draft({ up: !S().ui.draft.up }),
-    edSet(v) { const [k, x] = v.split('='), f = fix({ ...S().ui.draft.ch, [k]: x }, k); draft({ ch: f.ch, note: f.dropped.length ? 'Am scos ' + f.dropped.map(([what, why]) => `„${what}”: ${why}`).join(', ') + '.' : '' }); react(k === 'hat'); },
-    edRandom() { draft({ ch: random(), note: '' }); react(true); },
-    edReset() { const p = player(S().ui.draft.id); draft({ ch: p.original || p.character, note: '' }); react(true); },
+    edSet(v) { const [k, x] = v.split('='), f = fix({ ...S().ui.draft.ch, [k]: x }, k); draft({ ch: f.ch, note: f.dropped.length ? 'Am scos ' + f.dropped.map(([what, why]) => `„${what}”: ${why}`).join(', ') + '.' : '' }); react(k === 'body' || k === 'color' ? '' : k === 'hat' ? k : 'acc'); },
+    edRandom() { draft({ ch: random(), note: '' }); react('hat'); },
+    edReset() { const p = player(S().ui.draft.id); draft({ ch: p.original || p.character, note: '' }); react('hat'); },
     edSave() {
       const { id, ch } = S().ui.draft, p = player(id), twin = S().players.find(x => x !== p && enc(x.character) === enc(ch));
       if (twin) return draft({ note: twin.name + ' arată exact la fel. Schimbă măcar un lucru.' });
@@ -107,7 +111,10 @@ export function createActions(store, { engine, pwa, query, center, wipe }) {
     other: () => store.go('pick', {}, { pickFor: 'next' }),
     forgot: () => store.go('pick', {}, { pickFor: 'forgot' }),
     turn: id => store.go('handoff', { round: giveTo(S().round, id, S().ui.pickFor) }),
-    discuss: round => store.go('discuss', { round: { ...round, timerEnd: round.timerEnd || (S().settings.timer && Date.now() + S().settings.timer * 60000) } }),
+    // Turul de indicii și răsturnarea lui. „Am terminat turul” arată la fel și când nu urmează nimic. După carte, cronometrul o ia de la capăt: începe un tur.
+    tour() { const { round: r, screen } = S(); if (screen !== 'discuss' || !r.tour) return; const round = { ...r, tour: false }; twistDue(round) ? store.go('twist', { round }) : store.set({ round }); },
+    turned() { const { round: r, screen } = S(); if (screen === 'twist') A.discuss({ ...r, twist: { ...r.twist, seen: true }, timerEnd: 0 }); },
+    discuss: round => twistDue(round) ? store.go('twist', { round }) : store.go('discuss', { round: { ...round, timerEnd: round.timerEnd || (S().settings.timer && Date.now() + S().settings.timer * 60000) } }),
     sel(id) {
       const { round } = S(); if (round.first?.includes(id)) return; // la a doua acuzație, cei deja spuși nu se mai mișcă
       const [sel, note] = toggled(round.sel || [], id, round.k); store.set({ round: { ...round, sel }, ui: { ...S().ui, note } });
@@ -121,7 +128,9 @@ export function createActions(store, { engine, pwa, query, center, wipe }) {
     unbooth: () => store.go('vote'),
     mark(id) { const { ui, round } = S(), [picks, note] = toggled(ui.picks, id, places(round)); store.ui({ picks, note: note && `Ai ales deja ${places(round)}. Scoate întâi pe cineva.` }); },
     cast() {
-      const { screen, ui: { picks }, round: r } = S(), none = picks[0] === 'abtin'; if (screen !== 'ballot' || !none && !isGroup(picks[0]) && picks.length !== places(r)) return;
+      const { screen, ui: { picks }, round: r } = S();
+      if (screen === 'ballot' && r.mode === 'tabere') { if (!teamPicks(r.order.length).includes(picks.length)) return; const round = pickTeam(r, picks); return round.outcome ? finish(round) : store.go('vote', { round }); }
+      const none = picks[0] === 'abtin'; if (screen !== 'ballot' || !none && !isGroup(picks[0]) && picks.length !== places(r)) return;
       const round = vote(r, none ? [] : picks, engine.draw); store.go(decided(round) ? 'tally' : 'vote', { round });
     },
     verdict() { const { screen, round } = S(); if (screen === 'tally' && round.vote.ids) settle(round.vote.ids); },
@@ -160,8 +169,10 @@ export function createForms(store, { query }) {
     },
     custom(f) {
       const s = S(), old = s.custom.find(c => c.id === s.ui.draft?.id), name = clean(f.name.value), words = unique(f.words.value.split('\n').map(clean).filter(Boolean));
-      if (!name) return say('Dă-i un nume categoriei.'); if ([...name].length > MAX_CATEGORY) return say(`Numele are cel mult ${MAX_CATEGORY} de caractere.`); if ([...s.custom, ...CATEGORIES].some(c => c !== old && wordKey(c.name) === wordKey(name))) return say(`Există deja „${name}”.`);
+      if (!name) return say('Dă-i un nume categoriei.'); if ([...name].length > MAX_CATEGORY) return say(`Numele are cel mult ${MAX_CATEGORY} de caractere.`); if (!(old && wordKey(old.name) === wordKey(name)) && [...s.custom, ...CATEGORIES].some(c => wordKey(c.name) === wordKey(name))) return say(`Există deja „${name}”.`);
       if (words.length < 3) return say('Scrie cel puțin 3 cuvinte, câte unul pe rând.');
+      const had = new Set(old?.words), long = words.find(w => [...w].length > MAX_WORD && !had.has(w)); if (long) return say(`„${[...long].slice(0, 24).join('')}…” e prea lung. Cel mult ${MAX_WORD} de caractere pe rând.`); // ce era salvat dinainte rămâne cum e
+      if (words.length > Math.max(MAX_WORDS, had.size)) return say(`Cel mult ${MAX_WORDS} de cuvinte într-o categorie. Acum sunt ${words.length}.`);
       if (old) {
         store.ui({ draft: { id: old.id, name, text: f.words.value, words } });
         return words.length < old.words.length ? store.go('wipe', {}, { ask: { what: 'cuvinte', from: 'custom' } }) : keepCategory(store); // un cuvânt înlocuit cu altul e o corectură, nu o ștergere

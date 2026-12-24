@@ -2,7 +2,7 @@
 import { MODES } from '../config.js';
 import { esc } from '../dom.js';
 import { count, podium } from '../players.js';
-import { BOARDS, MIN_RATE, blank, board } from '../stats.js';
+import { BOARDS, MIN_RATE, blank, board, decided as decidedOf, wins as winsOf } from '../stats.js';
 import { accents, byId, figure, go, link, onPodium, sign } from '../view.js';
 
 const pct = (w, d) => Math.round(100 * w / d) + '%';
@@ -13,7 +13,7 @@ const part = (title, n, body, cls = '') => `<section class="parte ${cls}"><h3>${
 
 export function profile(state) {
   const p = byId(state, state.ui.pid), c = state.stats.players[p.id] || blank(), from = state.ui.from;
-  const wins = c.wImp + c.wCiv, decided = c.dImp + c.dCiv;
+  const wins = winsOf(c), decided = decidedOf(c);
   const top = [decided >= MIN_RATE ? [pct(wins, decided), 'rata victoriilor'] : [c.rounds, c.rounds === 1 ? 'rundă' : 'runde'], [wins, wins === 1 ? 'victorie' : 'victorii'], [c.best, 'serie maximă']];
   const card = `<article class="fisa k${p.seat % 4}"><h2 data-fit="38,19">${esc(p.name)}</h2><div class="soclu">${figure(p.character, 'jos', '', `b="${podium(p.seat, accents())}"`)}</div>${c.rounds ? `<ul class="trei">${top.map(([n, t]) => `<li><b>${n}</b><span>${t}</span></li>`).join('')}</ul>` : ''}</article>`;
   const modes = Object.entries(c.modes).map(([m, [n, w, d]]) => meter(`${MODES[m].name} · ${n === 1 ? '1 rundă' : n + ' runde'}`, w, d)).join('');
@@ -21,6 +21,7 @@ export function profile(state) {
     : part('În total', 4, `<ul class="cifre">${row('Runde jucate', c.rounds)}${row('Victorii', wins)}${row('Înfrângeri', decided - wins)}</ul>${meter('Rata victoriilor', wins, decided)}${decided < MIN_RATE ? `<p class="mic">Sub ${MIN_RATE} runde sunt prea puține pentru un procent.</p>` : ''}`)
     + part('Civil', 1, `<ul class="cifre">${row('Runde de civil', c.civ)}${row('Acuzații nedrepte', c.wrong)}</ul>${meter('Victorii ca civil', c.wCiv, c.dCiv)}`)
     + part('Impostor', 2, `<ul class="cifre">${row('Runde de impostor', c.imp)}${row('Scăpări fără acuzație', c.escaped)}${row('Prins de masă', c.right)}${row('Victorii la ultima șansă', c.guess)}</ul>${meter('Victorii ca impostor', c.wImp, c.dImp)}`)
+    + (c.tab ? part('Două tabere', 7, `<ul class="cifre">${row('Runde în două tabere', c.tab)}${c.vTab ? row('Tabăra nimerită întreagă', `${c.hTab} din ${c.vTab}`) : ''}</ul>${meter('Victorii cu tabăra', c.wTab, c.dTab)}${c.vTab ? '' : '<p class="mic">Cât de bine ghicește se adună numai cu „Arată cine pe cine a votat”.</p>'}`) : '')
     + part('Voturi', 6, c.votes || c.none ? `<ul class="cifre">${row('Nume votate', c.votes)}${row('Impostori găsiți', c.hits)}${row('Găsiți când masa i-a ratat', c.told)}${row('Abțineri', c.none)}</ul>${meter('Precizia voturilor', c.hits, c.votes)}<p class="mic">Numele și precizia se numără numai din rundele de civil.</p>` : `<p class="mic">Se adună numai cu vot secret și „Arată cine pe cine a votat”.</p>`)
     + part('Recorduri', 3, `<ul class="cifre">${row('Cea mai lungă serie de victorii', c.best)}${row('Seria de acum', c.streak)}${row('A început discuția', c.started)}${row('Persoana secretă', c.target)}${row('Runde-surpriză', c.special)}</ul>`)
     + part('Pe moduri', 0, modes);
