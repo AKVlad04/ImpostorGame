@@ -1,5 +1,5 @@
 // Constante ale aplicației. Culorile nu stau aici, ci în css/tokens.css.
-export const APP_VERSION = '1.1.0'; // cea arătată în Setări; actualizările se recunosc singure, după conținut (sw.js)
+export const APP_VERSION = '1.1.1'; // cea arătată în Setări; actualizările se recunosc singure, după conținut (sw.js)
 export const MIN_PLAYERS = 3;
 export const MAX_PLAYERS = 20;
 export const MAX_NAME = 20;

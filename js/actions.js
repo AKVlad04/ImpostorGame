@@ -140,6 +140,12 @@ export function createActions(store, { engine, pwa, query, center, wipe }) {
     quit: () => store.go('quit', {}, { back: S().screen, resumed: false }),
     stay() { const b = S().ui.back; store.go({ reveal: 'handoff', ballot: 'vote' }[b] || b); },
     leave: () => store.go('home', { round: null }),
+    // Datele jocului, într-un fișier pe care jocul nou îl citește (Setări → „Adu datele din jocul vechi”). Nu se trimite și nu se șterge nimic.
+    async mutare() {
+      const read = k => localStorage.getItem('impostor.' + k), file = new File([JSON.stringify({ impostor: 1, date: read('date'), statistici: read('statistici') })], 'impostor-date.json', { type: 'application/json' });
+      if (navigator.canShare?.({ files: [file] })) try { return await navigator.share({ files: [file] }); } catch (e) { if (e.name === 'AbortError') return; } // pe iPhone: „Salvează în Fișiere”; aplicația instalată nu poate descărca altfel
+      const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4);
+    },
     wipe, // șterge datele jocului de pe telefon
     resetScore: () => store.go(S().ui.ask.from, { scores: {}, scoredAt: 0 }),
   };
